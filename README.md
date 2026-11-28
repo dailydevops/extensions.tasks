@@ -27,6 +27,9 @@ dotnet add package NetEvolve.Extensions.Tasks
 
 Aggregate multiple `ValueTask` operations, similar to `Task.WhenAll`. This is useful when you have multiple `ValueTask` instances that you want to await together.
 
+> [!NOTE]
+> The `ValueTask.WhenAll(...)` syntax uses C# 14 extension members (default from .NET 10, otherwise set `<LangVersion>14</LangVersion>`). With older language versions call `ValueTaskExtensions.WhenAll(...)` instead.
+
 #### ValueTask with params array
 
 ```csharp
@@ -81,6 +84,40 @@ using NetEvolve.Extensions.Tasks;
 
 IEnumerable<ValueTask<string>> tasks = GetTasksAsync();
 string[] results = await ValueTask<string>.WhenAll(tasks);
+```
+
+#### Exception handling
+
+Every supplied task is always awaited, even if an earlier one faulted or was canceled. If exactly one task fails, its original exception is rethrown. If two or more tasks fail, an `AggregateException` containing all exceptions in input order is thrown. As with `Task.WhenAll`, if all failed tasks were canceled, the first `OperationCanceledException` is rethrown instead. A single task that itself fails with an `AggregateException` is rethrown unchanged.
+
+```csharp
+using NetEvolve.Extensions.Tasks;
+
+try
+{
+    await ValueTask.WhenAll(
+        DoSomethingAsync(),
+        DoSomethingElseAsync()
+    );
+}
+catch (AggregateException ex)
+{
+    // Two or more operations failed, at least one of them with an error
+    foreach (var inner in ex.InnerExceptions)
+    {
+        Console.WriteLine(inner.Message);
+    }
+}
+catch (OperationCanceledException)
+{
+    // All failed operations were canceled
+    Console.WriteLine("Operation was canceled");
+}
+catch (Exception ex)
+{
+    // Exactly one operation failed
+    Console.WriteLine(ex.Message);
+}
 ```
 
 ### WithTimeoutAsync
@@ -192,9 +229,17 @@ All extension methods are available for:
 
 Creates a task that completes when all of the supplied `ValueTask` instances have completed.
 
+The following behavior applies to all overloads:
+- Every supplied task is awaited exactly once, even if an earlier one faulted or was canceled.
+- Each supplied `ValueTask` is consumed by `WhenAll` and must not be awaited again by the caller.
+- An empty input completes synchronously. The generic overloads return an empty array.
+- If exactly one task faulted or was canceled, its original exception is rethrown with the stack trace preserved. An `OperationCanceledException` stays an `OperationCanceledException`.
+- If two or more tasks failed and at least one of them faulted, an `AggregateException` containing all exceptions in input order is thrown. If all failed tasks were canceled, the first `OperationCanceledException` is rethrown, as with `Task.WhenAll`.
+- Arrays, spans and sequences are copied before the first await. Later changes by the caller have no effect.
+
 #### WhenAll(IEnumerable\<ValueTask\>)
 
-Waits for all tasks in an enumerable collection to complete.
+Waits for all tasks in an enumerable collection to complete. The collection is enumerated exactly once.
 
 **Parameters:**
 - `tasks` (IEnumerable\<ValueTask\>): The tasks to wait on for completion.
@@ -203,6 +248,7 @@ Waits for all tasks in an enumerable collection to complete.
 
 **Exceptions:**
 - `ArgumentNullException`: If the tasks argument is null.
+- `AggregateException`: If two or more tasks faulted or were canceled.
 
 #### WhenAll(params ValueTask[])
 
@@ -215,19 +261,23 @@ Waits for all tasks in an array to complete.
 
 **Exceptions:**
 - `ArgumentNullException`: If the tasks argument is null.
+- `AggregateException`: If two or more tasks faulted or were canceled.
 
 #### WhenAll(ReadOnlySpan\<ValueTask\>) (.NET 9+)
 
-Waits for all tasks in a span to complete.
+Waits for all tasks in a span to complete. The span is copied before the first await.
 
 **Parameters:**
 - `tasks` (ReadOnlySpan\<ValueTask\>): The tasks to wait on for completion.
 
 **Returns:** `ValueTask` - A task that represents the completion of all supplied tasks.
 
+**Exceptions:**
+- `AggregateException`: If two or more tasks faulted or were canceled.
+
 #### WhenAll\<TResult\>(IEnumerable\<ValueTask\<TResult\>\>)
 
-Waits for all tasks in an enumerable collection to complete and returns their results.
+Waits for all tasks in an enumerable collection to complete and returns their results. The collection is enumerated exactly once.
 
 **Parameters:**
 - `tasks` (IEnumerable\<ValueTask\<TResult\>\>): The tasks to wait on for completion.
@@ -236,6 +286,7 @@ Waits for all tasks in an enumerable collection to complete and returns their re
 
 **Exceptions:**
 - `ArgumentNullException`: If the tasks argument is null.
+- `AggregateException`: If two or more tasks faulted or were canceled.
 
 #### WhenAll\<TResult\>(params ValueTask\<TResult\>[])
 
@@ -248,15 +299,19 @@ Waits for all tasks in an array to complete and returns their results.
 
 **Exceptions:**
 - `ArgumentNullException`: If the tasks argument is null.
+- `AggregateException`: If two or more tasks faulted or were canceled.
 
 #### WhenAll\<TResult\>(ReadOnlySpan\<ValueTask\<TResult\>\>) (.NET 9+)
 
-Waits for all tasks in a span to complete and returns their results.
+Waits for all tasks in a span to complete and returns their results. The span is copied before the first await.
 
 **Parameters:**
 - `tasks` (ReadOnlySpan\<ValueTask\<TResult\>\>): The tasks to wait on for completion.
 
 **Returns:** `ValueTask<TResult[]>` - A task containing an array of all task results in the same order as the input tasks.
+
+**Exceptions:**
+- `AggregateException`: If two or more tasks faulted or were canceled.
 
 ### WithTimeoutAsync
 
@@ -294,9 +349,10 @@ Waits for a task to complete within the specified timeout.
 
 ### WhenAll
 
-1. **Prefer WhenAll over sequential awaits**: When you have multiple independent `ValueTask` operations, use `WhenAll` to run them concurrently instead of awaiting them sequentially.
+1. **Prefer WhenAll over sequential awaits**: When you have multiple independent `ValueTask` operations that are already started, use `WhenAll` to await them together. All of them are observed, even if one fails.
 2. **Result order is preserved**: The results array maintains the same order as the input tasks, regardless of completion order.
-3. **Handle exceptions**: If any task throws an exception, it will be propagated. Consider wrapping in try-catch if needed.
+3. **Handle exceptions**: A single failure is rethrown as the original exception. Two or more failures are thrown as an `AggregateException` in input order. Catch both if you need to handle every failure.
+4. **Do not await the tasks again**: Each `ValueTask` passed to `WhenAll` is consumed. Awaiting it a second time is not supported.
 
 ### WithTimeoutAsync
 
