@@ -9,12 +9,19 @@ using System.Threading.Tasks;
 public static partial class TaskExtensions
 {
     /// <summary>
-    /// Returns a <see cref="bool" /> that will complete when any of the supplied <see cref="ValueTask"/> objects have completed.
+    /// Waits for the supplied <see cref="ValueTask"/> to complete, but no longer than the specified timeout.
     /// </summary>
+    /// <remarks>
+    /// A timeout of zero waits for <paramref name="task"/> to complete and reports <see langword="false"/>.
+    /// A timeout of <see cref="Timeout.Infinite"/> waits indefinitely and reports <see langword="true"/>.
+    /// When the timeout elapses, <paramref name="task"/> is neither canceled nor observed any further.
+    /// </remarks>
     /// <param name="task"><see cref="ValueTask"/> to be accomplished.</param>
     /// <param name="timeoutInMilliseconds">The number of milliseconds to wait before there is a negative result.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>true, if <paramref name="task"/> was successful.</returns>
+    /// <returns><see langword="true"/>, if <paramref name="task"/> completed before the timeout elapsed; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeoutInMilliseconds"/> is less than <see cref="Timeout.Infinite"/>.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled before <paramref name="task"/> completed.</exception>
     public static async ValueTask<bool> WithTimeoutAsync(
         this ValueTask task,
         int timeoutInMilliseconds,
@@ -37,9 +44,7 @@ public static partial class TaskExtensions
         }
 
         var todoTask = task.AsTask();
-        var winner = await Task.WhenAny(todoTask, Task.Delay(timeoutInMilliseconds, cancellationToken))
-            .ConfigureAwait(false);
-        await winner.ConfigureAwait(false);
-        return winner == todoTask;
+        var timeout = TimeSpan.FromMilliseconds(timeoutInMilliseconds);
+        return await WaitWithTimeoutAsync(todoTask, timeout, cancellationToken).ConfigureAwait(false);
     }
 }

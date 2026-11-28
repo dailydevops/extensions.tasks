@@ -11,35 +11,56 @@ using NetEvolve.Extensions.TUnit;
 public class TaskExtensionsValueTaskIntTests
 {
     [Test]
-    public async Task WithTimeoutAsync_IsValidTrue_Expected(CancellationToken cancellationToken = default)
+    public async Task WithTimeoutAsync_CompletedInTimeTrue_Expected(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         var timeoutInMilliseconds = 1000;
 
-        var isValid = await TestMethod(cancellationToken)
+        var completedInTime = await TestMethod(cancellationToken)
             .WithTimeoutAsync(timeoutInMilliseconds, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        _ = await Assert.That(isValid).IsTrue();
+        _ = await Assert.That(completedInTime).IsTrue();
 
         static async ValueTask TestMethod(CancellationToken token = default) =>
             await Task.Delay(20, cancellationToken: token).ConfigureAwait(false);
     }
 
     [Test]
-    public async Task WithTimeoutAsync_IsValidFalse_Expected(CancellationToken cancellationToken = default)
+    public async Task WithTimeoutAsync_CompletedInTimeFalse_Expected(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         var timeoutInMilliseconds = 20;
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var isValid = await TestMethod(cancellationToken)
+        var completedInTime = await new ValueTask(pending.Task)
             .WithTimeoutAsync(timeoutInMilliseconds, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        _ = await Assert.That(isValid).IsFalse();
+        _ = await Assert.That(completedInTime).IsFalse();
+    }
 
-        static async ValueTask TestMethod(CancellationToken token = default) =>
-            await Task.Delay(120, cancellationToken: token).ConfigureAwait(false);
+    [Test]
+    public async Task WithTimeoutAsync_CanceledWhileWaiting_ThrowsOperationCanceledException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var timeoutInMilliseconds = 60_000;
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        var waiting = new ValueTask(pending.Task).WithTimeoutAsync(timeoutInMilliseconds, cts.Token).AsTask();
+#if NET8_0_OR_GREATER
+        await cts.CancelAsync().ConfigureAwait(false);
+#else
+        cts.Cancel();
+#endif
+
+        var testCode = async () => await waiting.ConfigureAwait(false);
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(testCode);
+        _ = await Assert.That(exception!.CancellationToken).IsEqualTo(cts.Token);
     }
 
     [Test]
@@ -49,10 +70,10 @@ public class TaskExtensionsValueTaskIntTests
 
         var timeoutInMilliseconds = 1000;
 
-        var isValid = await TestMethod()
+        var completedInTime = await TestMethod()
             .WithTimeoutAsync(timeoutInMilliseconds, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        _ = await Assert.That(isValid).IsTrue();
+        _ = await Assert.That(completedInTime).IsTrue();
 
         static ValueTask TestMethod() => ValueTask.CompletedTask;
     }
@@ -66,10 +87,10 @@ public class TaskExtensionsValueTaskIntTests
 
         var timeoutInMilliseconds = 0;
 
-        var isValid = await TestMethod()
+        var completedInTime = await TestMethod()
             .WithTimeoutAsync(timeoutInMilliseconds, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        _ = await Assert.That(isValid).IsFalse();
+        _ = await Assert.That(completedInTime).IsFalse();
 
         static ValueTask TestMethod() => ValueTask.CompletedTask;
     }
@@ -81,10 +102,10 @@ public class TaskExtensionsValueTaskIntTests
 
         var timeoutInMilliseconds = Timeout.Infinite;
 
-        var isValid = await TestMethod(cancellationToken)
+        var completedInTime = await TestMethod(cancellationToken)
             .WithTimeoutAsync(timeoutInMilliseconds, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        _ = await Assert.That(isValid).IsTrue();
+        _ = await Assert.That(completedInTime).IsTrue();
 
         static async ValueTask TestMethod(CancellationToken token = default) =>
             await Task.Delay(1000, cancellationToken: token).ConfigureAwait(false);
@@ -97,10 +118,10 @@ public class TaskExtensionsValueTaskIntTests
 
         var timeoutInMilliseconds = 0;
 
-        var isValid = await TestMethod(cancellationToken)
+        var completedInTime = await TestMethod(cancellationToken)
             .WithTimeoutAsync(timeoutInMilliseconds, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-        _ = await Assert.That(isValid).IsFalse();
+        _ = await Assert.That(completedInTime).IsFalse();
 
         static async ValueTask TestMethod(CancellationToken token = default) =>
             await Task.Delay(1000, cancellationToken: token).ConfigureAwait(false);
