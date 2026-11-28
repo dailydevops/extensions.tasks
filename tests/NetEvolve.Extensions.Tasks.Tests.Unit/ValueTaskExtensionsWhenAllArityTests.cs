@@ -467,6 +467,229 @@ public class ValueTaskExtensionsWhenAllArityTests
         _ = await Assert.That(exception).IsSameReferenceAs(expected);
     }
 
+    [Test]
+    public async Task WhenAll_ThreeTasksAllFaulted_ThrowsAggregateExceptionInInputOrder(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var e0 = new InvalidOperationException("0");
+        var e1 = new InvalidOperationException("1");
+        var e2 = new InvalidOperationException("2");
+
+        var testCode = async () =>
+            await ValueTask
+                .WhenAll(ValueTask.FromException(e0), ValueTask.FromException(e1), ValueTask.FromException(e2))
+                .ConfigureAwait(false);
+
+        var exception = await Assert.ThrowsExactlyAsync<AggregateException>(testCode);
+        _ = await Assert.That(exception!.InnerExceptions.Count).IsEqualTo(3);
+        _ = await Assert.That(exception.InnerExceptions[0]).IsSameReferenceAs(e0);
+        _ = await Assert.That(exception.InnerExceptions[1]).IsSameReferenceAs(e1);
+        _ = await Assert.That(exception.InnerExceptions[2]).IsSameReferenceAs(e2);
+    }
+
+    [Test]
+    public async Task WhenAll_ThreeTasksOnlyLastFaulted_ThrowsOriginalException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var expected = new InvalidOperationException("last");
+
+        var testCode = async () =>
+            await ValueTask
+                .WhenAll(ValueTask.CompletedTask, ValueTask.CompletedTask, ValueTask.FromException(expected))
+                .ConfigureAwait(false);
+
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(testCode);
+        _ = await Assert.That(exception).IsSameReferenceAs(expected);
+    }
+
+    [Test]
+    public async Task WhenAll_ThreeGenericTasksAllFaulted_ThrowsAggregateExceptionInInputOrder(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var e0 = new InvalidOperationException("0");
+        var e1 = new InvalidOperationException("1");
+        var e2 = new InvalidOperationException("2");
+
+        var testCode = async () =>
+            await ValueTask<int>
+                .WhenAll(
+                    ValueTask.FromException<int>(e0),
+                    ValueTask.FromException<int>(e1),
+                    ValueTask.FromException<int>(e2)
+                )
+                .ConfigureAwait(false);
+
+        var exception = await Assert.ThrowsExactlyAsync<AggregateException>(testCode);
+        _ = await Assert.That(exception!.InnerExceptions.Count).IsEqualTo(3);
+        _ = await Assert.That(exception.InnerExceptions[0]).IsSameReferenceAs(e0);
+        _ = await Assert.That(exception.InnerExceptions[1]).IsSameReferenceAs(e1);
+        _ = await Assert.That(exception.InnerExceptions[2]).IsSameReferenceAs(e2);
+    }
+
+    [Test]
+    public async Task WhenAll_ThreeGenericTasksOnlyLastFaulted_ThrowsOriginalException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var expected = new InvalidOperationException("last");
+
+        var testCode = async () =>
+            await ValueTask<int>
+                .WhenAll(new ValueTask<int>(1), new ValueTask<int>(1), ValueTask.FromException<int>(expected))
+                .ConfigureAwait(false);
+
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(testCode);
+        _ = await Assert.That(exception).IsSameReferenceAs(expected);
+    }
+
+    [Test]
+    public async Task WhenAll_TwoHeterogeneousTasksAllFaulted_ThrowsAggregateExceptionInInputOrder(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var e0 = new InvalidOperationException("0");
+        var e1 = new InvalidOperationException("1");
+
+        var testCode = async () =>
+            await ValueTask
+                .WhenAll(ValueTask.FromException<int>(e0), ValueTask.FromException<string>(e1))
+                .ConfigureAwait(false);
+
+        var exception = await Assert.ThrowsExactlyAsync<AggregateException>(testCode);
+        _ = await Assert.That(exception!.InnerExceptions.Count).IsEqualTo(2);
+        _ = await Assert.That(exception.InnerExceptions[0]).IsSameReferenceAs(e0);
+        _ = await Assert.That(exception.InnerExceptions[1]).IsSameReferenceAs(e1);
+    }
+
+    [Test]
+    public async Task WhenAll_TwoHeterogeneousTasksOnlyLastFaulted_ThrowsOriginalException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var expected = new InvalidOperationException("last");
+
+        var testCode = async () =>
+            await ValueTask
+                .WhenAll(new ValueTask<int>(1), ValueTask.FromException<string>(expected))
+                .ConfigureAwait(false);
+
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(testCode);
+        _ = await Assert.That(exception).IsSameReferenceAs(expected);
+    }
+
+    [Test]
+    public async Task WhenAll_ThreeHeterogeneousTasksAllFaulted_ThrowsAggregateExceptionInInputOrder(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var e0 = new InvalidOperationException("0");
+        var e1 = new InvalidOperationException("1");
+        var e2 = new InvalidOperationException("2");
+
+        var testCode = async () =>
+            await ValueTask
+                .WhenAll(
+                    ValueTask.FromException<int>(e0),
+                    ValueTask.FromException<string>(e1),
+                    ValueTask.FromException<bool>(e2)
+                )
+                .ConfigureAwait(false);
+
+        var exception = await Assert.ThrowsExactlyAsync<AggregateException>(testCode);
+        _ = await Assert.That(exception!.InnerExceptions.Count).IsEqualTo(3);
+        _ = await Assert.That(exception.InnerExceptions[0]).IsSameReferenceAs(e0);
+        _ = await Assert.That(exception.InnerExceptions[1]).IsSameReferenceAs(e1);
+        _ = await Assert.That(exception.InnerExceptions[2]).IsSameReferenceAs(e2);
+    }
+
+    [Test]
+    public async Task WhenAll_ThreeHeterogeneousTasksOnlyLastFaulted_ThrowsOriginalException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var expected = new InvalidOperationException("last");
+
+        var testCode = async () =>
+            await ValueTask
+                .WhenAll(new ValueTask<int>(1), new ValueTask<string>("a"), ValueTask.FromException<bool>(expected))
+                .ConfigureAwait(false);
+
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(testCode);
+        _ = await Assert.That(exception).IsSameReferenceAs(expected);
+    }
+
+    [Test]
+    public async Task WhenAll_FourHeterogeneousTasksAllFaulted_ThrowsAggregateExceptionInInputOrder(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var e0 = new InvalidOperationException("0");
+        var e1 = new InvalidOperationException("1");
+        var e2 = new InvalidOperationException("2");
+        var e3 = new InvalidOperationException("3");
+
+        var testCode = async () =>
+            await ValueTask
+                .WhenAll(
+                    ValueTask.FromException<int>(e0),
+                    ValueTask.FromException<string>(e1),
+                    ValueTask.FromException<bool>(e2),
+                    ValueTask.FromException<long>(e3)
+                )
+                .ConfigureAwait(false);
+
+        var exception = await Assert.ThrowsExactlyAsync<AggregateException>(testCode);
+        _ = await Assert.That(exception!.InnerExceptions.Count).IsEqualTo(4);
+        _ = await Assert.That(exception.InnerExceptions[0]).IsSameReferenceAs(e0);
+        _ = await Assert.That(exception.InnerExceptions[1]).IsSameReferenceAs(e1);
+        _ = await Assert.That(exception.InnerExceptions[2]).IsSameReferenceAs(e2);
+        _ = await Assert.That(exception.InnerExceptions[3]).IsSameReferenceAs(e3);
+    }
+
+    [Test]
+    public async Task WhenAll_FourHeterogeneousTasksOnlyLastFaulted_ThrowsOriginalException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var expected = new InvalidOperationException("last");
+
+        var testCode = async () =>
+            await ValueTask
+                .WhenAll(
+                    new ValueTask<int>(1),
+                    new ValueTask<string>("a"),
+                    new ValueTask<bool>(true),
+                    ValueTask.FromException<long>(expected)
+                )
+                .ConfigureAwait(false);
+
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(testCode);
+        _ = await Assert.That(exception).IsSameReferenceAs(expected);
+    }
+
     // The explicit return types are the compile-time proof of the overload binding:
     // none of these would compile if the call bound to a different overload family.
     private static ValueTask WhenAllOfTwo(ValueTask task1, ValueTask task2) => ValueTask.WhenAll(task1, task2);

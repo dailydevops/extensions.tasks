@@ -5,6 +5,7 @@ namespace System.Runtime.CompilerServices;
 /// <summary>
 /// Polyfill for target frameworks older than .NET 9. The compiler recognizes the attribute by name.
 /// </summary>
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [AttributeUsage(
     AttributeTargets.Method | AttributeTargets.Constructor | AttributeTargets.Property,
     AllowMultiple = false,

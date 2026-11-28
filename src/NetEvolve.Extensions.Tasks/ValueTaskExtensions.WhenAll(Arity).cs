@@ -62,10 +62,7 @@ public static partial class ValueTaskExtensions
                 (exceptions ??= []).Add(ex);
             }
 
-            if (exceptions is not null)
-            {
-                Throw(exceptions);
-            }
+            ThrowIfAny(exceptions);
         }
 
         /// <summary>
@@ -106,10 +103,7 @@ public static partial class ValueTaskExtensions
                 (exceptions ??= []).Add(ex);
             }
 
-            if (exceptions is not null)
-            {
-                Throw(exceptions);
-            }
+            ThrowIfAny(exceptions);
 
             return (result1, result2);
         }
@@ -168,10 +162,7 @@ public static partial class ValueTaskExtensions
                 (exceptions ??= []).Add(ex);
             }
 
-            if (exceptions is not null)
-            {
-                Throw(exceptions);
-            }
+            ThrowIfAny(exceptions);
 
             return (result1, result2, result3);
         }
@@ -243,10 +234,7 @@ public static partial class ValueTaskExtensions
                 (exceptions ??= []).Add(ex);
             }
 
-            if (exceptions is not null)
-            {
-                Throw(exceptions);
-            }
+            ThrowIfAny(exceptions);
 
             return (result1, result2, result3, result4);
         }
@@ -334,10 +322,7 @@ public static partial class ValueTaskExtensions
                 (exceptions ??= []).Add(ex);
             }
 
-            if (exceptions is not null)
-            {
-                Throw(exceptions);
-            }
+            ThrowIfAny(exceptions);
 
             return results;
         }

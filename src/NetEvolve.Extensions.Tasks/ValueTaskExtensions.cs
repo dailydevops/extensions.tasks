@@ -92,10 +92,7 @@ public static partial class ValueTaskExtensions
                 }
             }
 
-            if (exceptions is not null)
-            {
-                Throw(exceptions);
-            }
+            ThrowIfAny(exceptions);
         }
     }
 
@@ -174,17 +171,19 @@ public static partial class ValueTaskExtensions
                 }
             }
 
-            if (exceptions is not null)
-            {
-                Throw(exceptions);
-            }
+            ThrowIfAny(exceptions);
 
             return results;
         }
     }
 
-    private static void Throw(List<Exception> exceptions)
+    private static void ThrowIfAny(List<Exception>? exceptions)
     {
+        if (exceptions is null)
+        {
+            return;
+        }
+
         // Mirrors Task.WhenAll: if every failure is a cancellation, the result is canceled, not faulted.
         if (exceptions.Count == 1 || exceptions.TrueForAll(static ex => ex is OperationCanceledException))
         {
