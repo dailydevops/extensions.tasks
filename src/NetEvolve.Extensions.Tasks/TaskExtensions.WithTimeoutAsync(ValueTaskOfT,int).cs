@@ -9,13 +9,23 @@ using System.Threading.Tasks;
 public static partial class TaskExtensions
 {
     /// <summary>
-    /// Returns a <see cref="bool" /> that will complete when any of the supplied <see cref="ValueTask{TResult}"/> objects have completed.
+    /// Waits for the supplied <see cref="ValueTask{TResult}"/> to complete, but no longer than the specified timeout.
     /// </summary>
+    /// <remarks>
+    /// A timeout of zero waits for <paramref name="task"/> to complete and reports <see langword="false"/>.
+    /// A timeout of <see cref="Timeout.Infinite"/> waits indefinitely and reports <see langword="true"/>.
+    /// When the timeout elapses, <paramref name="task"/> is not canceled. The method still waits for its result and reports <see langword="false"/>.
+    /// </remarks>
+    /// <typeparam name="T">The type of the result produced by <paramref name="task"/>.</typeparam>
     /// <param name="task"><see cref="ValueTask{TResult}"/> to be accomplished.</param>
     /// <param name="timeoutInMilliseconds">The number of milliseconds to wait before there is a negative result.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>true, if <paramref name="task"/> was successful.</returns>
-    public static async ValueTask<(bool isValid, T result)> WithTimeoutAsync<T>(
+    /// <returns>A tuple with <c>completedInTime</c> and <c>result</c>. <c>completedInTime</c> is <see langword="true"/> and <c>result</c> is the result of
+    /// <paramref name="task"/>, if it completed before the timeout elapsed; otherwise <c>completedInTime</c> is <see langword="false"/>
+    /// and <c>result</c> is still the result of <paramref name="task"/>, returned once it completed.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeoutInMilliseconds"/> is less than <see cref="Timeout.Infinite"/>.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled before <paramref name="task"/> completed.</exception>
+    public static async ValueTask<(bool completedInTime, T result)> WithTimeoutAsync<T>(
         this ValueTask<T> task,
         int timeoutInMilliseconds,
         CancellationToken cancellationToken = default
@@ -36,9 +46,10 @@ public static partial class TaskExtensions
         }
 
         var todoTask = task.AsTask();
-        var winner = await Task.WhenAny(todoTask, Task.Delay(timeoutInMilliseconds, cancellationToken))
-            .ConfigureAwait(false);
-        var result = await todoTask.ConfigureAwait(false);
-        return (winner == todoTask, result);
+        var timeout = TimeSpan.FromMilliseconds(timeoutInMilliseconds);
+        var completedInTime = await WaitWithTimeoutAsync(todoTask, timeout, cancellationToken).ConfigureAwait(false);
+
+        // The result is always delivered, even after the timeout elapsed. completedInTime only reports whether it arrived in time.
+        return (completedInTime, await todoTask.ConfigureAwait(false));
     }
 }
