@@ -9,14 +9,14 @@ using System.Threading.Tasks;
 public static partial class TaskExtensions
 {
     /// <summary>
-    /// Returns a <see cref="bool" /> that will complete when any of the supplied <see cref="Task{TResult}"/> objects have completed.
+    /// Returns a <see cref="bool" /> that will complete when any of the supplied <see cref="Task"/> objects have completed.
     /// </summary>
-    /// <param name="task"><see cref="Task{TResult}"/> to be accomplished.</param>
+    /// <param name="task"><see cref="Task"/> to be accomplished.</param>
     /// <param name="timeoutInMilliseconds">The number of milliseconds to wait before there is a negative result.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>true, if <paramref name="task"/> was successful.</returns>
-    public static async Task<(bool isValid, T result)> WithTimeoutAsync<T>(
-        this Task<T> task,
+    public static async Task<bool> WithTimeoutAsync(
+        this Task task,
         int timeoutInMilliseconds,
         CancellationToken cancellationToken = default
     )
@@ -24,19 +24,22 @@ public static partial class TaskExtensions
         ArgumentNullException.ThrowIfNull(task);
         ArgumentOutOfRangeException.ThrowIfLessThan(timeoutInMilliseconds, Timeout.Infinite);
 
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (timeoutInMilliseconds <= 0)
         {
-            return (timeoutInMilliseconds == Timeout.Infinite, await task.ConfigureAwait(false));
+            await task.ConfigureAwait(false);
+            return timeoutInMilliseconds == Timeout.Infinite;
         }
 
         if (task.IsCompleted)
         {
-            return (true, await task.ConfigureAwait(false));
+            return true;
         }
 
         var winner = await Task.WhenAny(task, Task.Delay(timeoutInMilliseconds, cancellationToken))
             .ConfigureAwait(false);
-        var result = await task.ConfigureAwait(false);
-        return (winner == task, result);
+        await winner.ConfigureAwait(false);
+        return winner == task;
     }
 }

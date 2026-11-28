@@ -9,35 +9,36 @@ using System.Threading.Tasks;
 public static partial class TaskExtensions
 {
     /// <summary>
-    /// Returns a <see cref="bool" /> that will complete when any of the supplied <see cref="Task"/> objects have completed.
+    /// Returns a <see cref="bool" /> that will complete when any of the supplied <see cref="ValueTask{TResult}"/> objects have completed.
     /// </summary>
-    /// <param name="task"><see cref="Task"/> to be accomplished.</param>
+    /// <param name="task"><see cref="ValueTask{TResult}"/> to be accomplished.</param>
     /// <param name="timeoutInMilliseconds">The number of milliseconds to wait before there is a negative result.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>true, if <paramref name="task"/> was successful.</returns>
-    public static async Task<bool> WithTimeoutAsync(
-        this Task task,
+    public static async ValueTask<(bool isValid, T result)> WithTimeoutAsync<T>(
+        this ValueTask<T> task,
         int timeoutInMilliseconds,
         CancellationToken cancellationToken = default
     )
     {
-        ArgumentNullException.ThrowIfNull(task);
         ArgumentOutOfRangeException.ThrowIfLessThan(timeoutInMilliseconds, Timeout.Infinite);
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (timeoutInMilliseconds <= 0)
         {
-            await task.ConfigureAwait(false);
-            return timeoutInMilliseconds == Timeout.Infinite;
+            return (timeoutInMilliseconds == Timeout.Infinite, await task.ConfigureAwait(false));
         }
 
         if (task.IsCompleted)
         {
-            return true;
+            return (true, await task.ConfigureAwait(false));
         }
 
-        var winner = await Task.WhenAny(task, Task.Delay(timeoutInMilliseconds, cancellationToken))
+        var todoTask = task.AsTask();
+        var winner = await Task.WhenAny(todoTask, Task.Delay(timeoutInMilliseconds, cancellationToken))
             .ConfigureAwait(false);
-        await winner.ConfigureAwait(false);
-        return winner == task;
+        var result = await todoTask.ConfigureAwait(false);
+        return (winner == todoTask, result);
     }
 }
