@@ -28,7 +28,7 @@ dotnet add package NetEvolve.Extensions.Tasks
 Aggregate multiple `ValueTask` operations, similar to `Task.WhenAll`. This is useful when you have multiple `ValueTask` instances that you want to await together.
 
 > [!NOTE]
-> The `ValueTask.WhenAll(...)` syntax uses C# 14 extension members (default from .NET 10, otherwise set `<LangVersion>14</LangVersion>`). With older language versions call `ValueTaskExtensions.WhenAll(...)` instead.
+> The `ValueTask.WhenAll(...)` syntax uses C# 14 extension members (default from .NET 10, otherwise set `<LangVersion>14</LangVersion>`). With older language versions call `ValueTaskExtensions.WhenAll(...)` instead. With C# 12 or older, two or three `ValueTask<T>` arguments of the same result type need explicit type arguments: `ValueTaskExtensions.WhenAll<int>(a, b)` returns `int[]`, `ValueTaskExtensions.WhenAll<int, int>(a, b)` returns a tuple. From C# 13 on, the call without type arguments returns `int[]`.
 
 #### ValueTask with params array
 
@@ -86,6 +86,38 @@ IEnumerable<ValueTask<string>> tasks = GetTasksAsync();
 string[] results = await ValueTask<string>.WhenAll(tasks);
 ```
 
+#### Two or three tasks without an array
+
+For two or three tasks, dedicated overloads are used automatically. They do not allocate an argument array.
+
+```csharp
+using NetEvolve.Extensions.Tasks;
+
+await ValueTask.WhenAll(DoSomethingAsync(), DoSomethingElseAsync());
+
+int[] results = await ValueTask<int>.WhenAll(GetValueAsync(1), GetValueAsync(2));
+```
+
+#### Different result types (tuple)
+
+Await two to four `ValueTask<T>` instances with different result types and receive the results as a tuple, in input order.
+
+```csharp
+using NetEvolve.Extensions.Tasks;
+
+var (user, orderCount) = await ValueTask.WhenAll(GetUserAsync(), GetOrderCountAsync());
+
+var (name, age, isActive, score) = await ValueTask.WhenAll(
+    GetNameAsync(),
+    GetAgeAsync(),
+    GetIsActiveAsync(),
+    GetScoreAsync()
+);
+```
+
+> [!NOTE]
+> The receiver type decides the result shape. `ValueTask.WhenAll(a, b)` with two `ValueTask<int>` returns a tuple `(int, int)`, while `ValueTask<int>.WhenAll(a, b)` returns `int[]`.
+
 #### Exception handling
 
 Every supplied task is always awaited, even if an earlier one faulted or was canceled. If exactly one task fails, its original exception is rethrown. If two or more tasks fail, an `AggregateException` containing all exceptions in input order is thrown. As with `Task.WhenAll`, if all failed tasks were canceled, the first `OperationCanceledException` is rethrown instead. A single task that itself fails with an `AggregateException` is rethrown unchanged.
@@ -122,7 +154,10 @@ catch (Exception ex)
 
 ### WithTimeoutAsync
 
-Execute asynchronous operations with a timeout. Returns `true` if the operation completes within the specified timeout, `false` otherwise.
+Wait for an asynchronous operation, but no longer than the specified timeout. `Task` and `ValueTask` return `true` if the operation completes within the timeout, `false` otherwise. `Task<T>` and `ValueTask<T>` return a tuple `(bool completedInTime, T result)`. The result is always delivered: if the timeout elapsed, the call still waits for the operation, then `completedInTime` is `false` and `result` holds its result.
+
+> [!IMPORTANT]
+> A timeout does not cancel the operation. For `Task` and `ValueTask` the call returns `false` and the operation keeps running in the background. For `Task<T>` and `ValueTask<T>` the call keeps waiting for the result. Pass a `CancellationToken` to the operation itself if it must be stopped.
 
 #### Task with Timeout (milliseconds)
 
@@ -166,15 +201,15 @@ else
 using NetEvolve.Extensions.Tasks;
 
 var task = GetDataAsync();
-var completed = await task.WithTimeoutAsync(3000);
+var (completedInTime, result) = await task.WithTimeoutAsync(3000);
 
-if (completed)
+if (completedInTime)
 {
-    var result = await task; // Safe to await again, already completed
     Console.WriteLine($"Result: {result}");
 }
 else
 {
+    // The operation took longer than the timeout, result is still available here
     Console.WriteLine("Operation timed out");
 }
 ```
@@ -193,12 +228,26 @@ if (!completed)
 }
 ```
 
+#### ValueTask\<T\> with Timeout
+
+```csharp
+using NetEvolve.Extensions.Tasks;
+
+ValueTask<int> operation = GetValueAsync();
+var (completedInTime, result) = await operation.WithTimeoutAsync(TimeSpan.FromSeconds(10));
+
+if (completedInTime)
+{
+    Console.WriteLine($"Result: {result}");
+}
+```
+
 #### With CancellationToken
 
 ```csharp
 using NetEvolve.Extensions.Tasks;
 
-var cts = new CancellationTokenSource();
+using var cts = new CancellationTokenSource();
 var task = LongRunningOperation();
 
 try
@@ -232,7 +281,7 @@ Creates a task that completes when all of the supplied `ValueTask` instances hav
 The following behavior applies to all overloads:
 - Every supplied task is awaited exactly once, even if an earlier one faulted or was canceled.
 - Each supplied `ValueTask` is consumed by `WhenAll` and must not be awaited again by the caller.
-- An empty input completes synchronously. The generic overloads return an empty array.
+- An empty array, span or sequence completes synchronously. The generic overloads return an empty array.
 - If exactly one task faulted or was canceled, its original exception is rethrown with the stack trace preserved. An `OperationCanceledException` stays an `OperationCanceledException`.
 - If two or more tasks failed and at least one of them faulted, an `AggregateException` containing all exceptions in input order is thrown. If all failed tasks were canceled, the first `OperationCanceledException` is rethrown, as with `Task.WhenAll`.
 - Arrays, spans and sequences are copied before the first await. Later changes by the caller have no effect.
@@ -313,7 +362,60 @@ Waits for all tasks in a span to complete and returns their results. The span is
 **Exceptions:**
 - `AggregateException`: If two or more tasks faulted or were canceled.
 
+#### WhenAll(ValueTask, ValueTask) and WhenAll(ValueTask, ValueTask, ValueTask)
+
+Waits for two or three tasks to complete. No array is allocated.
+
+**Parameters:**
+- `task1`, `task2`, `task3` (ValueTask): The tasks to wait on for completion.
+
+**Returns:** `ValueTask` - A task that represents the completion of all supplied tasks.
+
+**Exceptions:**
+- `AggregateException`: If two or more tasks faulted or were canceled.
+
+#### WhenAll\<TResult\>(ValueTask\<TResult\>, ValueTask\<TResult\>) and WhenAll\<TResult\>(ValueTask\<TResult\>, ValueTask\<TResult\>, ValueTask\<TResult\>)
+
+Waits for two or three tasks of the same result type to complete and returns their results. No argument array is allocated. Called as `ValueTask<TResult>.WhenAll(...)`.
+
+**Parameters:**
+- `task1`, `task2`, `task3` (ValueTask\<TResult\>): The tasks to wait on for completion.
+
+**Returns:** `ValueTask<TResult[]>` - A task containing an array of all task results in the same order as the input tasks.
+
+**Exceptions:**
+- `AggregateException`: If two or more tasks faulted or were canceled.
+
+#### WhenAll\<T1, T2\>(ValueTask\<T1\>, ValueTask\<T2\>) up to WhenAll\<T1, T2, T3, T4\>(...)
+
+Waits for two, three or four tasks with different result types to complete and returns their results as a tuple. Called as `ValueTask.WhenAll(...)`.
+
+**Parameters:**
+- `task1` to `task4` (ValueTask\<T1\> to ValueTask\<T4\>): The tasks to wait on for completion.
+
+**Returns:** `ValueTask<(T1, T2)>`, `ValueTask<(T1, T2, T3)>` or `ValueTask<(T1, T2, T3, T4)>` - A task containing the results in the same order as the input tasks.
+
+**Exceptions:**
+- `AggregateException`: If two or more tasks faulted or were canceled.
+
+> [!NOTE]
+> `ValueTask.WhenAll(a, b)` with two `ValueTask<int>` binds to the tuple overload and returns `(int, int)`. Use `ValueTask<int>.WhenAll(a, b)` to get `int[]`.
+
 ### WithTimeoutAsync
+
+The following behavior applies to all overloads:
+- A timeout of zero waits for the task to complete and reports `false`.
+- An infinite timeout waits for the task to complete and reports `true`.
+- A task that is already completed reports `true` without starting a timer.
+- If the timeout elapsed, the task is not canceled. `Task` and `ValueTask` report `false` immediately and the task keeps running in the background. `Task<T>` and `ValueTask<T>` wait for the result and report `completedInTime` as `false`.
+- If the task faults or is canceled while waiting, its exception is rethrown. A `Task` or `ValueTask` that has already faulted or been canceled when the call is made reports `true` without rethrowing; `Task<T>` and `ValueTask<T>` rethrow.
+
+| Extended type | Return type |
+| --- | --- |
+| `Task` | `Task<bool>` |
+| `Task<T>` | `Task<(bool completedInTime, T result)>` |
+| `ValueTask` | `ValueTask<bool>` |
+| `ValueTask<T>` | `ValueTask<(bool completedInTime, T result)>` |
 
 #### WithTimeoutAsync(int, CancellationToken)
 
@@ -323,12 +425,12 @@ Waits for a task to complete within the specified timeout in milliseconds.
 - `timeoutInMilliseconds` (int): Timeout in milliseconds. Use `Timeout.Infinite` (-1) to wait indefinitely.
 - `cancellationToken` (CancellationToken): Optional cancellation token.
 
-**Returns:** `Task<bool>` - `true` if the operation completed within the timeout, `false` otherwise.
+**Returns:** See the table above. `true` (or `completedInTime` is `true` and `result` is the result of the operation) if the operation completed within the timeout; otherwise `false` (or `completedInTime` is `false` and `result` is the result of the operation, delivered once it completed).
 
 **Exceptions:**
-- `ArgumentNullException`: If the task is null.
+- `ArgumentNullException`: If the task is null (`Task` and `Task<T>` only).
 - `ArgumentOutOfRangeException`: If timeout is less than -1.
-- `OperationCanceledException`: If the operation is cancelled via the cancellation token.
+- `OperationCanceledException`: If the cancellation token is canceled before the task completed or the timeout elapsed.
 
 #### WithTimeoutAsync(TimeSpan, CancellationToken)
 
@@ -338,12 +440,12 @@ Waits for a task to complete within the specified timeout.
 - `timeout` (TimeSpan): Timeout duration. Use `Timeout.InfiniteTimeSpan` to wait indefinitely.
 - `cancellationToken` (CancellationToken): Optional cancellation token.
 
-**Returns:** `Task<bool>` - `true` if the operation completed within the timeout, `false` otherwise.
+**Returns:** See the table above. `true` (or `completedInTime` is `true` and `result` is the result of the operation) if the operation completed within the timeout; otherwise `false` (or `completedInTime` is `false` and `result` is the result of the operation, delivered once it completed).
 
 **Exceptions:**
-- `ArgumentNullException`: If the task is null.
+- `ArgumentNullException`: If the task is null (`Task` and `Task<T>` only).
 - `ArgumentOutOfRangeException`: If timeout is less than `Timeout.InfiniteTimeSpan`.
-- `OperationCanceledException`: If the operation is cancelled via the cancellation token.
+- `OperationCanceledException`: If the cancellation token is canceled before the task completed or the timeout elapsed.
 
 ## 🎓 Best Practices
 
@@ -356,10 +458,11 @@ Waits for a task to complete within the specified timeout.
 
 ### WithTimeoutAsync
 
-1. **Check the return value**: Always check if the operation completed successfully before accessing results.
+1. **Check the return value**: `completedInTime` reports whether the operation finished within the timeout. `result` is delivered either way.
 2. **Use TimeSpan for clarity**: Prefer `TimeSpan` overloads for better readability in production code.
 3. **Handle cancellation**: Consider using `CancellationToken` for graceful shutdown scenarios.
 4. **Don't ignore timeouts**: Log or handle timeout scenarios appropriately in your application.
+5. **A timeout does not stop the operation**: `Task` and `ValueTask` keep running in the background, `Task<T>` and `ValueTask<T>` are awaited until the result is there. Cancel the operation yourself if it must not continue.
 
 ## 🔗 Related Projects
 
@@ -367,7 +470,7 @@ Waits for a task to complete within the specified timeout.
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](https://github.com/dailydevops/LICENSE) file for details.
+This project is licensed under the MIT License - see the [LICENSE](https://github.com/dailydevops/extensions.tasks/blob/main/LICENSE) file for details.
 
 ## 🤝 Contributing
 

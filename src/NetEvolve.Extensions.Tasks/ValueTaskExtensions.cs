@@ -16,7 +16,7 @@ using System.Runtime.ExceptionServices;
     "VSTHRD200:Use \"Async\" suffix for async methods",
     Justification = "Matching Task.WhenAll naming convention."
 )]
-public static class ValueTaskExtensions
+public static partial class ValueTaskExtensions
 {
     extension(ValueTask)
     {
