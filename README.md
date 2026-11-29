@@ -447,6 +447,17 @@ Waits for a task to complete within the specified timeout.
 - `ArgumentOutOfRangeException`: If timeout is less than `Timeout.InfiniteTimeSpan`.
 - `OperationCanceledException`: If the cancellation token is canceled before the task completed or the timeout elapsed.
 
+#### WithTimeoutAsync(TimeSpan, TimeProvider, CancellationToken) (.NET 8+)
+
+Same behavior as `WithTimeoutAsync(TimeSpan, CancellationToken)`, but the timeout is measured by the supplied `TimeProvider`. Use it to test timeouts deterministically, for example with `FakeTimeProvider`.
+
+```csharp
+var completed = await task.WithTimeoutAsync(TimeSpan.FromSeconds(5), timeProvider, cancellationToken);
+```
+
+**Additional exceptions:**
+- `ArgumentNullException`: If `timeProvider` is null.
+
 ## 🎓 Best Practices
 
 ### WhenAll
