@@ -85,7 +85,7 @@ Mention any system requirements (OS, hardware, etc.).
 Replace version numbers with actual requirements.
 -->
 
-- [.NET SDK 10.0](https://dotnet.microsoft.com/download) or higher
+- [.NET SDK 11.0](https://dotnet.microsoft.com/download) or higher
 - [Git](https://git-scm.com/) for version control
 - [Visual Studio 2022](https://visualstudio.microsoft.com/) or [Visual Studio Code](https://code.visualstudio.com/) (recommended)
 - Any additional tools or dependencies

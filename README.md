@@ -17,7 +17,7 @@ dotnet add package NetEvolve.Extensions.Tasks
 
 - **WhenAll for ValueTask**: Aggregate multiple `ValueTask` or `ValueTask<T>` operations similar to `Task.WhenAll`
 - **Timeout Support**: Execute async operations with configurable timeout handling
-- **Multi-Framework Support**: Compatible with .NET Standard 2.0, .NET 6.0, .NET 7.0, .NET 8.0, .NET 9.0, and .NET 10.0
+- **Multi-Framework Support**: Compatible with .NET Standard 2.0, .NET 6.0, .NET 7.0, .NET 8.0, .NET 9.0, .NET 10.0, and .NET 11.0
 - **Lightweight**: Minimal dependencies, focused on essential functionality
 - **Modern**: Supports both `Task` and `ValueTask` patterns
 
