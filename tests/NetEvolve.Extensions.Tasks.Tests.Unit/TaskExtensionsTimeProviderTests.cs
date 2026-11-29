@@ -134,6 +134,100 @@ public class TaskExtensionsTimeProviderTests
         _ = await Assert.That(completedInTime).IsTrue();
     }
 
+    [Test]
+    public async Task WithTimeoutAsync_Task_TaskNull_ArgumentNullException()
+    {
+        Task task = null!;
+
+        var testCode = async () => await task.WithTimeoutAsync(_timeout, TimeProvider.System).ConfigureAwait(false);
+        _ = await Assert.ThrowsAsync<ArgumentNullException>("task", testCode);
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_TaskOfT_TaskNull_ArgumentNullException()
+    {
+        Task<int> task = null!;
+
+        var testCode = async () => await task.WithTimeoutAsync(_timeout, TimeProvider.System).ConfigureAwait(false);
+        _ = await Assert.ThrowsAsync<ArgumentNullException>("task", testCode);
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_TaskOfT_TimeProviderNull_ArgumentNullException()
+    {
+        var testCode = async () =>
+            await Task.FromResult(1).WithTimeoutAsync(_timeout, timeProvider: null!).ConfigureAwait(false);
+        _ = await Assert.ThrowsAsync<ArgumentNullException>("timeProvider", testCode);
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_ValueTask_TimeProviderNull_ArgumentNullException()
+    {
+        var testCode = async () =>
+            await default(ValueTask).WithTimeoutAsync(_timeout, timeProvider: null!).ConfigureAwait(false);
+        _ = await Assert.ThrowsAsync<ArgumentNullException>("timeProvider", testCode);
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_ValueTaskOfT_TimeProviderNull_ArgumentNullException()
+    {
+        var testCode = async () =>
+            await new ValueTask<int>(1).WithTimeoutAsync(_timeout, timeProvider: null!).ConfigureAwait(false);
+        _ = await Assert.ThrowsAsync<ArgumentNullException>("timeProvider", testCode);
+    }
+
+    [Test]
+    [Arguments(0, false)]
+    [Arguments(-1, true)]
+    [Arguments(60_000, true)]
+    public async Task WithTimeoutAsync_TaskAlreadyCompleted_Expected(
+        int timeoutInMilliseconds,
+        bool expected,
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var timeout = TimeSpan.FromMilliseconds(timeoutInMilliseconds);
+        var provider = new ManualTimeProvider();
+
+        var task = await Task
+            .CompletedTask.WithTimeoutAsync(timeout, provider, cancellationToken)
+            .ConfigureAwait(false);
+        var taskOfT = await Task.FromResult(1)
+            .WithTimeoutAsync(timeout, provider, cancellationToken)
+            .ConfigureAwait(false);
+        var valueTask = await default(ValueTask)
+            .WithTimeoutAsync(timeout, provider, cancellationToken)
+            .ConfigureAwait(false);
+        var valueTaskOfT = await new ValueTask<int>(1)
+            .WithTimeoutAsync(timeout, provider, cancellationToken)
+            .ConfigureAwait(false);
+
+        _ = await Assert.That(task).IsEqualTo(expected);
+        _ = await Assert.That(taskOfT).IsEqualTo((expected, 1));
+        _ = await Assert.That(valueTask).IsEqualTo(expected);
+        _ = await Assert.That(valueTaskOfT).IsEqualTo((expected, 1));
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_ValueTaskOfT_CompletesBeforeTimerFires_ReturnsTrueAndResult(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var provider = new ManualTimeProvider();
+        var pending = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var waiting = new ValueTask<int>(pending.Task).WithTimeoutAsync(_timeout, provider, cancellationToken).AsTask();
+        pending.SetResult(1);
+
+        var (completedInTime, result) = await waiting.ConfigureAwait(false);
+        _ = await Assert.That(completedInTime).IsTrue();
+        _ = await Assert.That(result).IsEqualTo(1);
+    }
+
     private sealed class ManualTimeProvider : TimeProvider
     {
         private TimerCallback? _callback;
