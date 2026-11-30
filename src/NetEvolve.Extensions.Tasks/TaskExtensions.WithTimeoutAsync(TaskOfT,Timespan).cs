@@ -49,9 +49,13 @@ public static partial class TaskExtensions
         }
 
 #if NET8_0_OR_GREATER
-        await StartWaitAsync(task, timeout, TimeProvider.System, cancellationToken)
-            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        var completedInTime = IsCompletedInTime(task, cancellationToken);
+        var wait = StartWaitAsync(task, timeout, TimeProvider.System, cancellationToken);
+        await wait.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var completedInTime = IsCompletedInTime(wait, task, cancellationToken);
+        if (completedInTime)
+        {
+            await ResumeOnThreadPool();
+        }
 #else
         var completedInTime = await WaitWithTimeoutAsync(task, timeout, cancellationToken).ConfigureAwait(false);
 #endif
@@ -103,9 +107,13 @@ public static partial class TaskExtensions
             return (true, await task.ConfigureAwait(false));
         }
 
-        await StartWaitAsync(task, timeout, timeProvider, cancellationToken)
-            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        var completedInTime = IsCompletedInTime(task, cancellationToken);
+        var wait = StartWaitAsync(task, timeout, timeProvider, cancellationToken);
+        await wait.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var completedInTime = IsCompletedInTime(wait, task, cancellationToken);
+        if (completedInTime)
+        {
+            await ResumeOnThreadPool();
+        }
 
         // The result is always delivered, even after the timeout elapsed. completedInTime only reports whether it arrived in time.
         return (completedInTime, await task.ConfigureAwait(false));

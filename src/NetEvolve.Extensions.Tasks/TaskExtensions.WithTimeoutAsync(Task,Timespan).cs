@@ -47,13 +47,14 @@ public static partial class TaskExtensions
         }
 
 #if NET8_0_OR_GREATER
-        await StartWaitAsync(task, timeout, TimeProvider.System, cancellationToken)
-            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        if (!IsCompletedInTime(task, cancellationToken))
+        var wait = StartWaitAsync(task, timeout, TimeProvider.System, cancellationToken);
+        await wait.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!IsCompletedInTime(wait, task, cancellationToken))
         {
             return false;
         }
 
+        await ResumeOnThreadPool();
         await task.ConfigureAwait(false);
         return true;
 #else
@@ -102,13 +103,14 @@ public static partial class TaskExtensions
             return true;
         }
 
-        await StartWaitAsync(task, timeout, timeProvider, cancellationToken)
-            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        if (!IsCompletedInTime(task, cancellationToken))
+        var wait = StartWaitAsync(task, timeout, timeProvider, cancellationToken);
+        await wait.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!IsCompletedInTime(wait, task, cancellationToken))
         {
             return false;
         }
 
+        await ResumeOnThreadPool();
         await task.ConfigureAwait(false);
         return true;
     }
@@ -132,15 +134,18 @@ public static partial class TaskExtensions
 #pragma warning restore CA2208, MA0015
         }
 
-        // Awaited with SuppressThrowing: no throw on timeout or cancellation, the outcome is derived by IsCompletedInTime.
+        // Awaited with SuppressThrowing: no throw on timeout or cancellation, the outcome is read by IsCompletedInTime.
         return task.WaitAsync(timeout, timeProvider, cancellationToken);
     }
 
-#pragma warning disable NE0009 // A completed task wins over a canceled token, as on the older target frameworks.
-    private static bool IsCompletedInTime(Task task, CancellationToken cancellationToken)
+    // On completion in time the caller resumes on the thread pool and never inline on the thread that completed the task.
+    private static System.Runtime.CompilerServices.ConfiguredTaskAwaitable ResumeOnThreadPool() =>
+        Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+
+#pragma warning disable NE0009 // The outcome of the wait decides first; the token is only checked if the task did not complete first.
+    private static bool IsCompletedInTime(Task wait, Task task, CancellationToken cancellationToken)
     {
-        // Decided by the state of the task, never by exception type: the task may itself fault with a TimeoutException.
-        if (task.IsCompleted)
+        if (HasTaskCompletedFirst(wait, task, cancellationToken))
         {
             return true;
         }
@@ -148,6 +153,48 @@ public static partial class TaskExtensions
         // Surface the caller's token as OperationCanceledException, not the TaskCanceledException of WaitAsync.
         cancellationToken.ThrowIfCancellationRequested();
         return false;
+    }
+
+    // WaitAsync records whichever happened first: completion of the task, the timeout or the caller's cancellation.
+    // Reading that outcome, and not the state of the task afterwards, keeps the first-wins behavior of Task.WhenAny.
+    private static bool HasTaskCompletedFirst(Task wait, Task task, CancellationToken cancellationToken)
+    {
+        if (wait.IsCompletedSuccessfully)
+        {
+            return true;
+        }
+
+        if (wait.IsFaulted)
+        {
+            // Faulted by the timeout with a TimeoutException of WaitAsync, or by the task with the task's own exceptions.
+            // The task may itself fault with a TimeoutException, so only the reference tells them apart.
+            return wait.Exception!.InnerException is not TimeoutException timeoutException
+                || (task.IsFaulted && ReferenceEquals(task.Exception!.InnerException, timeoutException));
+        }
+
+        // Canceled by the task itself or by the caller's token.
+        if (!task.IsCanceled)
+        {
+            return false;
+        }
+
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            return true;
+        }
+
+        // Both are canceled: the token recorded by WaitAsync tells which one came first.
+        try
+        {
+#pragma warning disable VSTHRD002 // The wait is already completed.
+            wait.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+            return true;
+        }
+        catch (OperationCanceledException ex)
+        {
+            return ex.CancellationToken != cancellationToken;
+        }
     }
 #pragma warning restore NE0009
 #else

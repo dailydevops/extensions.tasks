@@ -49,9 +49,13 @@ public static partial class TaskExtensions
 
         var timeout = TimeSpan.FromMilliseconds(timeoutInMilliseconds);
 #if NET8_0_OR_GREATER
-        await StartWaitAsync(task, timeout, TimeProvider.System, cancellationToken)
-            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        var completedInTime = IsCompletedInTime(task, cancellationToken);
+        var wait = StartWaitAsync(task, timeout, TimeProvider.System, cancellationToken);
+        await wait.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var completedInTime = IsCompletedInTime(wait, task, cancellationToken);
+        if (completedInTime)
+        {
+            await ResumeOnThreadPool();
+        }
 #else
         var completedInTime = await WaitWithTimeoutAsync(task, timeout, cancellationToken).ConfigureAwait(false);
 #endif
