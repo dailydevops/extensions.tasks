@@ -45,7 +45,19 @@ public static partial class TaskExtensions
         }
 
         var todoTask = task.AsTask();
+#if NET8_0_OR_GREATER
+        await StartWaitAsync(todoTask, timeout, TimeProvider.System, cancellationToken)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!IsCompletedInTime(todoTask, cancellationToken))
+        {
+            return false;
+        }
+
+        await todoTask.ConfigureAwait(false);
+        return true;
+#else
         return await WaitWithTimeoutAsync(todoTask, timeout, cancellationToken).ConfigureAwait(false);
+#endif
     }
 
 #if NET8_0_OR_GREATER
@@ -89,7 +101,15 @@ public static partial class TaskExtensions
         }
 
         var todoTask = task.AsTask();
-        return await WaitWithTimeoutAsync(todoTask, timeout, timeProvider, cancellationToken).ConfigureAwait(false);
+        await StartWaitAsync(todoTask, timeout, timeProvider, cancellationToken)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!IsCompletedInTime(todoTask, cancellationToken))
+        {
+            return false;
+        }
+
+        await todoTask.ConfigureAwait(false);
+        return true;
     }
 #endif
 }

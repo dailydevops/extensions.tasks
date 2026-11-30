@@ -45,6 +45,18 @@ public static partial class TaskExtensions
 
         var todoTask = task.AsTask();
         var timeout = TimeSpan.FromMilliseconds(timeoutInMilliseconds);
+#if NET8_0_OR_GREATER
+        await StartWaitAsync(todoTask, timeout, TimeProvider.System, cancellationToken)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!IsCompletedInTime(todoTask, cancellationToken))
+        {
+            return false;
+        }
+
+        await todoTask.ConfigureAwait(false);
+        return true;
+#else
         return await WaitWithTimeoutAsync(todoTask, timeout, cancellationToken).ConfigureAwait(false);
+#endif
     }
 }

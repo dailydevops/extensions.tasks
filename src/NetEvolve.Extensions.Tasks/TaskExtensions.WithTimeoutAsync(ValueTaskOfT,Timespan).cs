@@ -47,7 +47,13 @@ public static partial class TaskExtensions
         }
 
         var todoTask = task.AsTask();
+#if NET8_0_OR_GREATER
+        await StartWaitAsync(todoTask, timeout, TimeProvider.System, cancellationToken)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var completedInTime = IsCompletedInTime(todoTask, cancellationToken);
+#else
         var completedInTime = await WaitWithTimeoutAsync(todoTask, timeout, cancellationToken).ConfigureAwait(false);
+#endif
 
         // The result is always delivered, even after the timeout elapsed. completedInTime only reports whether it arrived in time.
         return (completedInTime, await todoTask.ConfigureAwait(false));
@@ -96,8 +102,9 @@ public static partial class TaskExtensions
         }
 
         var todoTask = task.AsTask();
-        var completedInTime = await WaitWithTimeoutAsync(todoTask, timeout, timeProvider, cancellationToken)
-            .ConfigureAwait(false);
+        await StartWaitAsync(todoTask, timeout, timeProvider, cancellationToken)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var completedInTime = IsCompletedInTime(todoTask, cancellationToken);
 
         // The result is always delivered, even after the timeout elapsed. completedInTime only reports whether it arrived in time.
         return (completedInTime, await todoTask.ConfigureAwait(false));

@@ -46,7 +46,19 @@ public static partial class TaskExtensions
             return true;
         }
 
+#if NET8_0_OR_GREATER
+        await StartWaitAsync(task, timeout, TimeProvider.System, cancellationToken)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!IsCompletedInTime(task, cancellationToken))
+        {
+            return false;
+        }
+
+        await task.ConfigureAwait(false);
+        return true;
+#else
         return await WaitWithTimeoutAsync(task, timeout, cancellationToken).ConfigureAwait(false);
+#endif
     }
 
 #if NET8_0_OR_GREATER
@@ -90,13 +102,20 @@ public static partial class TaskExtensions
             return true;
         }
 
-        return await WaitWithTimeoutAsync(task, timeout, timeProvider, cancellationToken).ConfigureAwait(false);
+        await StartWaitAsync(task, timeout, timeProvider, cancellationToken)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!IsCompletedInTime(task, cancellationToken))
+        {
+            return false;
+        }
+
+        await task.ConfigureAwait(false);
+        return true;
     }
 
-    private static Task<bool> WaitWithTimeoutAsync(Task task, TimeSpan timeout, CancellationToken cancellationToken) =>
-        WaitWithTimeoutAsync(task, timeout, TimeProvider.System, cancellationToken);
-
-    private static async Task<bool> WaitWithTimeoutAsync(
+    // The wait is split into two synchronous helpers, so every public overload awaits it in its own async frame
+    // instead of going through a second async method.
+    private static Task StartWaitAsync(
         Task task,
         TimeSpan timeout,
         TimeProvider timeProvider,
@@ -113,14 +132,16 @@ public static partial class TaskExtensions
 #pragma warning restore CA2208, MA0015
         }
 
-        // No throw on timeout or cancellation; the outcome is derived below, in the order of the older target frameworks.
-        await task.WaitAsync(timeout, timeProvider, cancellationToken)
-            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        // Awaited with SuppressThrowing: no throw on timeout or cancellation, the outcome is derived by IsCompletedInTime.
+        return task.WaitAsync(timeout, timeProvider, cancellationToken);
+    }
 
+#pragma warning disable NE0009 // A completed task wins over a canceled token, as on the older target frameworks.
+    private static bool IsCompletedInTime(Task task, CancellationToken cancellationToken)
+    {
         // Decided by the state of the task, never by exception type: the task may itself fault with a TimeoutException.
         if (task.IsCompleted)
         {
-            await task.ConfigureAwait(false);
             return true;
         }
 
@@ -128,6 +149,7 @@ public static partial class TaskExtensions
         cancellationToken.ThrowIfCancellationRequested();
         return false;
     }
+#pragma warning restore NE0009
 #else
     private static async Task<bool> WaitWithTimeoutAsync(
         Task task,
