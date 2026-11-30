@@ -31,6 +31,8 @@ public static partial class ValueTaskExtensions
         /// </remarks>
         /// <exception cref="AggregateException">Two or more of the supplied tasks failed and at least one of them faulted. The exceptions are contained in input order.</exception>
         /// <exception cref="Exception">Exactly one of the supplied tasks faulted or was canceled, or all failed tasks were canceled. The original (first) exception is rethrown with its stack trace preserved.</exception>
+        // Awaits once per supplied task: compiler generated state machines resume cheaper than Runtime Async here.
+        [System.Runtime.CompilerServices.RuntimeAsyncMethodGeneration(false)]
         public static async ValueTask WhenAll(ValueTask task1, ValueTask task2, ValueTask task3)
         {
             List<Exception>? exceptions = null;
@@ -79,6 +81,8 @@ public static partial class ValueTaskExtensions
         /// </remarks>
         /// <exception cref="AggregateException">Two or more of the supplied tasks failed and at least one of them faulted. The exceptions are contained in input order.</exception>
         /// <exception cref="Exception">Exactly one of the supplied tasks faulted or was canceled, or all failed tasks were canceled. The original (first) exception is rethrown with its stack trace preserved.</exception>
+        // Awaits once per supplied task: compiler generated state machines resume cheaper than Runtime Async here.
+        [System.Runtime.CompilerServices.RuntimeAsyncMethodGeneration(false)]
         public static async ValueTask<(T1, T2)> WhenAll<T1, T2>(ValueTask<T1> task1, ValueTask<T2> task2)
         {
             T1 result1 = default!;
@@ -124,6 +128,8 @@ public static partial class ValueTaskExtensions
         /// </remarks>
         /// <exception cref="AggregateException">Two or more of the supplied tasks failed and at least one of them faulted. The exceptions are contained in input order.</exception>
         /// <exception cref="Exception">Exactly one of the supplied tasks faulted or was canceled, or all failed tasks were canceled. The original (first) exception is rethrown with its stack trace preserved.</exception>
+        // Awaits once per supplied task: compiler generated state machines resume cheaper than Runtime Async here.
+        [System.Runtime.CompilerServices.RuntimeAsyncMethodGeneration(false)]
         public static async ValueTask<(T1, T2, T3)> WhenAll<T1, T2, T3>(
             ValueTask<T1> task1,
             ValueTask<T2> task2,
@@ -185,6 +191,8 @@ public static partial class ValueTaskExtensions
         /// </remarks>
         /// <exception cref="AggregateException">Two or more of the supplied tasks failed and at least one of them faulted. The exceptions are contained in input order.</exception>
         /// <exception cref="Exception">Exactly one of the supplied tasks faulted or was canceled, or all failed tasks were canceled. The original (first) exception is rethrown with its stack trace preserved.</exception>
+        // Awaits once per supplied task: compiler generated state machines resume cheaper than Runtime Async here.
+        [System.Runtime.CompilerServices.RuntimeAsyncMethodGeneration(false)]
         public static async ValueTask<(T1, T2, T3, T4)> WhenAll<T1, T2, T3, T4>(
             ValueTask<T1> task1,
             ValueTask<T2> task2,
@@ -281,6 +289,8 @@ public static partial class ValueTaskExtensions
         ) => WhenAllCore(new TResult[3], task1, task2, task3);
 
         // The two-task overload passes a completed default task3 and a results array of length 2.
+        // Awaits once per supplied task: compiler generated state machines resume cheaper than Runtime Async here.
+        [System.Runtime.CompilerServices.RuntimeAsyncMethodGeneration(false)]
         private static async ValueTask<TResult[]> WhenAllCore(
             TResult[] results,
             ValueTask<TResult> task1,
