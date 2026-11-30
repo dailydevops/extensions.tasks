@@ -54,7 +54,6 @@ public static partial class TaskExtensions
             return false;
         }
 
-        await ResumeOnThreadPool();
         await task.ConfigureAwait(false);
         return true;
 #else

@@ -54,7 +54,6 @@ public static partial class TaskExtensions
             return false;
         }
 
-        await ResumeOnThreadPool();
         await task.ConfigureAwait(false);
         return true;
 #else
@@ -110,7 +109,6 @@ public static partial class TaskExtensions
             return false;
         }
 
-        await ResumeOnThreadPool();
         await task.ConfigureAwait(false);
         return true;
     }
@@ -137,10 +135,6 @@ public static partial class TaskExtensions
         // Awaited with SuppressThrowing: no throw on timeout or cancellation, the outcome is read by IsCompletedInTime.
         return task.WaitAsync(timeout, timeProvider, cancellationToken);
     }
-
-    // On completion in time the caller resumes on the thread pool and never inline on the thread that completed the task.
-    private static System.Runtime.CompilerServices.ConfiguredTaskAwaitable ResumeOnThreadPool() =>
-        Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
 
 #pragma warning disable NE0009 // The outcome of the wait decides first; the token is only checked if the task did not complete first.
     private static bool IsCompletedInTime(Task wait, Task task, CancellationToken cancellationToken)

@@ -53,7 +53,6 @@ public static partial class TaskExtensions
             return false;
         }
 
-        await ResumeOnThreadPool();
         await todoTask.ConfigureAwait(false);
         return true;
 #else
@@ -109,7 +108,6 @@ public static partial class TaskExtensions
             return false;
         }
 
-        await ResumeOnThreadPool();
         await todoTask.ConfigureAwait(false);
         return true;
     }

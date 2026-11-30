@@ -52,10 +52,6 @@ public static partial class TaskExtensions
         var wait = StartWaitAsync(task, timeout, TimeProvider.System, cancellationToken);
         await wait.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var completedInTime = IsCompletedInTime(wait, task, cancellationToken);
-        if (completedInTime)
-        {
-            await ResumeOnThreadPool();
-        }
 #else
         var completedInTime = await WaitWithTimeoutAsync(task, timeout, cancellationToken).ConfigureAwait(false);
 #endif

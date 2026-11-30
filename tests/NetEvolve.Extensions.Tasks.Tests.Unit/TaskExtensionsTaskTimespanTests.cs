@@ -238,7 +238,7 @@ public class TaskExtensionsTaskTimespanTests
     }
 
     [Test]
-    public async Task WithTimeoutAsync_CompletedInTime_ResumesOnExpectedThread(
+    public async Task WithTimeoutAsync_CompletedInTime_ResumesInlineOnCompletingThread(
         CancellationToken cancellationToken = default
     )
     {
@@ -246,41 +246,23 @@ public class TaskExtensionsTaskTimespanTests
 
         // Continuations may run inline on the completing thread, so the thread of the caller's continuation is observable.
         var pending = new TaskCompletionSource();
-        using var release = new ManualResetEventSlim();
-        var resumedOnThread = 0;
-        var completingThread = 0;
+        Thread? resumedOn = null;
 
         async Task ObserveAsync()
         {
             _ = await pending.Task.WithTimeoutAsync(TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
-            resumedOnThread = Environment.CurrentManagedThreadId;
+            resumedOn = Thread.CurrentThread;
         }
 
         var observing = ObserveAsync();
 
-        // The completing thread stays alive until the assertion, so its managed thread id is not reused.
-        var thread = new Thread(() =>
-        {
-            completingThread = Environment.CurrentManagedThreadId;
-            pending.SetResult();
-            release.Wait(TimeSpan.FromSeconds(30));
-        })
-        {
-            IsBackground = true,
-        };
-        thread.Start();
+        var completingThread = new Thread(pending.SetResult) { IsBackground = true };
+        completingThread.Start();
 
         await observing.ConfigureAwait(false);
-        var sameThread = resumedOnThread == completingThread;
-        release.Set();
 
-#if NET8_0_OR_GREATER
-        // .NET 8 and newer resume the caller on the thread pool.
-        _ = await Assert.That(sameThread).IsFalse();
-#else
-        // Older target frameworks resume the caller inline on the completing thread.
-        _ = await Assert.That(sameThread).IsTrue();
-#endif
+        // Every target framework resumes the caller inline on the completing thread, without a thread pool hop.
+        _ = await Assert.That(ReferenceEquals(resumedOn, completingThread)).IsTrue();
     }
 
     [Test]

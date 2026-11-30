@@ -51,10 +51,6 @@ public static partial class TaskExtensions
         var wait = StartWaitAsync(todoTask, timeout, TimeProvider.System, cancellationToken);
         await wait.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var completedInTime = IsCompletedInTime(wait, todoTask, cancellationToken);
-        if (completedInTime)
-        {
-            await ResumeOnThreadPool();
-        }
 #else
         var completedInTime = await WaitWithTimeoutAsync(todoTask, timeout, cancellationToken).ConfigureAwait(false);
 #endif
@@ -109,10 +105,6 @@ public static partial class TaskExtensions
         var wait = StartWaitAsync(todoTask, timeout, timeProvider, cancellationToken);
         await wait.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var completedInTime = IsCompletedInTime(wait, todoTask, cancellationToken);
-        if (completedInTime)
-        {
-            await ResumeOnThreadPool();
-        }
 
         // The result is always delivered, even after the timeout elapsed. completedInTime only reports whether it arrived in time.
         return (completedInTime, await todoTask.ConfigureAwait(false));
