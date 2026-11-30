@@ -10,10 +10,6 @@
     <CopyrightYearStart>2023</CopyrightYearStart>
     <NoWarn>$(NoWarn);VSTHRD003</NoWarn>
   </PropertyGroup>
-  <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">
-    <!-- Runtime Async: the runtime suspends and resumes async methods, no compiler generated state machines. -->
-    <Features>$(Features);runtime-async=on</Features>
-  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="NetEvolve.Arguments" />
     <PackageReference Include="System.Threading.Tasks.Extensions" Condition=" '$(TargetFramework)' == 'netstandard2.0' " />

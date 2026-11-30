@@ -76,9 +76,6 @@ public static partial class ValueTaskExtensions
             return tasks.Length == 0 ? default : WhenAllCore([.. tasks]);
         }
 
-        // Awaits once per supplied task: compiler generated state machines resume cheaper than Runtime Async here.
-
-        [System.Runtime.CompilerServices.RuntimeAsyncMethodGeneration(false)]
         private static async ValueTask WhenAllCore(ValueTask[] tasks)
         {
             List<Exception>? exceptions = null;
@@ -157,9 +154,6 @@ public static partial class ValueTaskExtensions
             return tasks.Length == 0 ? new ValueTask<TResult[]>([]) : WhenAllCore([.. tasks]);
         }
 
-        // Awaits once per supplied task: compiler generated state machines resume cheaper than Runtime Async here.
-
-        [System.Runtime.CompilerServices.RuntimeAsyncMethodGeneration(false)]
         private static async ValueTask<TResult[]> WhenAllCore(ValueTask<TResult>[] tasks)
         {
             var results = new TResult[tasks.Length];
