@@ -17,7 +17,7 @@ dotnet add package NetEvolve.Extensions.Tasks
 
 - **WhenAll for ValueTask**: Aggregate multiple `ValueTask` or `ValueTask<T>` operations similar to `Task.WhenAll`
 - **Timeout Support**: Execute async operations with configurable timeout handling
-- **Multi-Framework Support**: Compatible with .NET Standard 2.0, .NET 6.0, .NET 7.0, .NET 8.0, .NET 9.0, and .NET 10.0
+- **Multi-Framework Support**: Compatible with .NET Standard 2.0, .NET 6.0, .NET 7.0, .NET 8.0, .NET 9.0, .NET 10.0, and .NET 11.0
 - **Lightweight**: Minimal dependencies, focused on essential functionality
 - **Modern**: Supports both `Task` and `ValueTask` patterns
 
@@ -446,6 +446,17 @@ Waits for a task to complete within the specified timeout.
 - `ArgumentNullException`: If the task is null (`Task` and `Task<T>` only).
 - `ArgumentOutOfRangeException`: If timeout is less than `Timeout.InfiniteTimeSpan`.
 - `OperationCanceledException`: If the cancellation token is canceled before the task completed or the timeout elapsed.
+
+#### WithTimeoutAsync(TimeSpan, TimeProvider, CancellationToken) (.NET 8+)
+
+Same behavior as `WithTimeoutAsync(TimeSpan, CancellationToken)`, but the timeout is measured by the supplied `TimeProvider`. Use it to test timeouts deterministically, for example with `FakeTimeProvider`.
+
+```csharp
+var completed = await task.WithTimeoutAsync(TimeSpan.FromSeconds(5), timeProvider, cancellationToken);
+```
+
+**Additional exceptions:**
+- `ArgumentNullException`: If `timeProvider` is null.
 
 ## 🎓 Best Practices
 

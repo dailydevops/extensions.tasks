@@ -198,4 +198,149 @@ public class TaskExtensionsTaskTimespanTests
             throw new InvalidOperationException();
         }
     }
+
+    [Test]
+    public async Task WithTimeoutAsync_CanceledWhileWaiting_ThrowsExactOperationCanceledException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        var waiting = pending.Task.WithTimeoutAsync(TimeSpan.FromMinutes(1), cts.Token);
+        cts.CancelAfter(20);
+
+        var testCode = async () => await waiting.ConfigureAwait(false);
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(testCode);
+
+        // Not a derived TaskCanceledException.
+        _ = await Assert.That(exception!.GetType()).IsEqualTo(typeof(OperationCanceledException));
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_TaskCanceledWhileWaiting_ThrowsTaskCanceledException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var waiting = pending.Task.WithTimeoutAsync(TimeSpan.FromMinutes(1), cancellationToken);
+        pending.SetCanceled(CancellationToken.None);
+
+        // The task itself was canceled, not the caller's token: its own exception surfaces.
+        var testCode = async () => await waiting.ConfigureAwait(false);
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(testCode);
+        _ = await Assert.That(exception!.GetType()).IsEqualTo(typeof(TaskCanceledException));
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_CompletedInTime_ResumesInlineOnCompletingThread(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Continuations may run inline on the completing thread, so the thread of the caller's continuation is observable.
+        var pending = new TaskCompletionSource();
+        Thread? resumedOn = null;
+
+        async Task ObserveAsync()
+        {
+            _ = await pending.Task.WithTimeoutAsync(TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
+            resumedOn = Thread.CurrentThread;
+        }
+
+        var observing = ObserveAsync();
+
+        var completingThread = new Thread(pending.SetResult) { IsBackground = true };
+        completingThread.Start();
+
+        await observing.ConfigureAwait(false);
+
+        // Every target framework resumes the caller inline on the completing thread, without a thread pool hop.
+        _ = await Assert.That(ReferenceEquals(resumedOn, completingThread)).IsTrue();
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_TaskAlreadyFaulted_ReturnsTrue(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var faulted = Task.FromException(new InvalidOperationException());
+
+        var completedInTime = await faulted
+            .WithTimeoutAsync(TimeSpan.FromMilliseconds(100), cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        _ = await Assert.That(completedInTime).IsTrue();
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_TaskFaultsWithTimeoutException_ThrowsSameException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var expected = new TimeoutException("source");
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var waiting = pending.Task.WithTimeoutAsync(TimeSpan.FromMinutes(1), cancellationToken);
+        pending.SetException(expected);
+
+        var testCode = async () => await waiting.ConfigureAwait(false);
+        var exception = await Assert.ThrowsAsync<TimeoutException>(testCode);
+        _ = await Assert.That(exception).IsSameReferenceAs(expected);
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_TimeoutElapsedThenTaskFaults_ReturnsFalse(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var completedInTime = await pending
+            .Task.WithTimeoutAsync(TimeSpan.FromMilliseconds(20), cancellationToken)
+            .ConfigureAwait(false);
+        pending.SetException(new InvalidOperationException());
+
+        _ = await Assert.That(completedInTime).IsFalse();
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_TimeoutZero_WaitsForCompletion(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var waiting = pending.Task.WithTimeoutAsync(TimeSpan.Zero, cancellationToken);
+        await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+        _ = await Assert.That(waiting.IsCompleted).IsFalse();
+
+        pending.SetResult();
+        _ = await Assert.That(await waiting.ConfigureAwait(false)).IsFalse();
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_TimeoutTooLarge_ThrowsArgumentOutOfRangeException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var testCode = async () =>
+            await pending
+                .Task.WithTimeoutAsync(TimeSpan.FromMilliseconds(uint.MaxValue), cancellationToken)
+                .ConfigureAwait(false);
+        _ = await Assert.ThrowsAsync<ArgumentOutOfRangeException>("delay", testCode);
+    }
 }

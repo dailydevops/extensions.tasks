@@ -14,7 +14,7 @@ param (
   # Parameter help description
   [Parameter(Mandatory = $false)]
   [String]
-  $Framework = 'net7.0',
+  $Framework = 'net10.0',
 
   # Parameter help description
   [Parameter(Mandatory = $false)]

@@ -184,4 +184,63 @@ public class TaskExtensionsTaskOfTTimespanTests
             return 1;
         }
     }
+
+    [Test]
+    public async Task WithTimeoutAsync_TaskFaultsBeforeTimeout_ThrowsException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var expected = new InvalidOperationException();
+        var pending = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var waiting = pending.Task.WithTimeoutAsync(TimeSpan.FromMinutes(1), cancellationToken);
+        pending.SetException(expected);
+
+        var testCode = async () => await waiting.ConfigureAwait(false);
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(testCode);
+        _ = await Assert.That(exception).IsSameReferenceAs(expected);
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_TaskFaultsAfterTimeout_ThrowsException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var pending = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var waiting = pending.Task.WithTimeoutAsync(TimeSpan.FromMilliseconds(20), cancellationToken);
+        await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+        pending.SetException(new InvalidOperationException());
+
+        var testCode = async () => await waiting.ConfigureAwait(false);
+        _ = await Assert.ThrowsAsync<InvalidOperationException>(testCode);
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_CanceledAfterTimeout_StillDeliversResult(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var pending = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        var waiting = pending.Task.WithTimeoutAsync(TimeSpan.FromMilliseconds(20), cts.Token);
+        await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+#if NET8_0_OR_GREATER
+        await cts.CancelAsync().ConfigureAwait(false);
+#else
+        cts.Cancel();
+#endif
+        pending.SetResult(1);
+
+        var (completedInTime, result) = await waiting.ConfigureAwait(false);
+        _ = await Assert.That(completedInTime).IsFalse();
+        _ = await Assert.That(result).IsEqualTo(1);
+    }
 }

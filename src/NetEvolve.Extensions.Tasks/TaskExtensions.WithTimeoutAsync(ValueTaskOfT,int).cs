@@ -47,7 +47,13 @@ public static partial class TaskExtensions
 
         var todoTask = task.AsTask();
         var timeout = TimeSpan.FromMilliseconds(timeoutInMilliseconds);
+#if NET8_0_OR_GREATER
+        var wait = StartWaitAsync(todoTask, timeout, TimeProvider.System, cancellationToken);
+        await wait.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var completedInTime = IsCompletedInTime(wait, todoTask, cancellationToken);
+#else
         var completedInTime = await WaitWithTimeoutAsync(todoTask, timeout, cancellationToken).ConfigureAwait(false);
+#endif
 
         // The result is always delivered, even after the timeout elapsed. completedInTime only reports whether it arrived in time.
         return (completedInTime, await todoTask.ConfigureAwait(false));

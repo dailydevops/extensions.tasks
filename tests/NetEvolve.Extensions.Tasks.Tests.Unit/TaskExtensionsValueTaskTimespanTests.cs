@@ -189,4 +189,42 @@ public class TaskExtensionsValueTaskTimespanTests
             throw new InvalidOperationException();
         }
     }
+
+    [Test]
+    public async Task WithTimeoutAsync_CanceledWhileWaiting_ThrowsExactOperationCanceledException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        var waiting = new ValueTask(pending.Task).WithTimeoutAsync(TimeSpan.FromMinutes(1), cts.Token).AsTask();
+        cts.CancelAfter(20);
+
+        var testCode = async () => await waiting.ConfigureAwait(false);
+        var exception = await Assert.ThrowsAsync<OperationCanceledException>(testCode);
+
+        // Not a derived TaskCanceledException.
+        _ = await Assert.That(exception!.GetType()).IsEqualTo(typeof(OperationCanceledException));
+    }
+
+    [Test]
+    public async Task WithTimeoutAsync_TaskFaultsWithTimeoutException_ThrowsSameException(
+        CancellationToken cancellationToken = default
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var expected = new TimeoutException("source");
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var waiting = new ValueTask(pending.Task).WithTimeoutAsync(TimeSpan.FromMinutes(1), cancellationToken).AsTask();
+        pending.SetException(expected);
+
+        var testCode = async () => await waiting.ConfigureAwait(false);
+        var exception = await Assert.ThrowsAsync<TimeoutException>(testCode);
+        _ = await Assert.That(exception).IsSameReferenceAs(expected);
+    }
 }
