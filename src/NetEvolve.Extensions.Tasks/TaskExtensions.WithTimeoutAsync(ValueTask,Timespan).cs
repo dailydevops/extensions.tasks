@@ -41,6 +41,8 @@ public static partial class TaskExtensions
 
         if (task.IsCompleted)
         {
+            // Surface the exception of a task that already failed or was canceled.
+            await task.ConfigureAwait(false);
             return true;
         }
 
@@ -97,6 +99,8 @@ public static partial class TaskExtensions
 
         if (task.IsCompleted)
         {
+            // Surface the exception of a task that already failed or was canceled.
+            await task.ConfigureAwait(false);
             return true;
         }
 
