@@ -131,9 +131,9 @@ public static partial class TaskExtensions
         // Same limit and parameter name as the Task.Delay based implementation of the older target frameworks.
         if ((long)timeout.TotalMilliseconds > 0xFFFFFFFE)
         {
-#pragma warning disable CA2208, MA0015 // "delay" is what the older target frameworks report.
+#pragma warning disable CA2208 // "delay" is what the older target frameworks report.
             throw new ArgumentOutOfRangeException("delay");
-#pragma warning restore CA2208, MA0015
+#pragma warning restore CA2208
         }
 
         // Awaited with SuppressThrowing: no throw on timeout or cancellation, the outcome is read by IsCompletedInTime.
