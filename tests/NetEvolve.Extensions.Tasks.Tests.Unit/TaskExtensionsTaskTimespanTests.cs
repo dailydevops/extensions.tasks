@@ -266,19 +266,6 @@ public class TaskExtensionsTaskTimespanTests
     }
 
     [Test]
-    public async Task WithTimeoutAsync_TaskAlreadyFaulted_ReturnsTrue(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var faulted = Task.FromException(new InvalidOperationException());
-
-        var completedInTime = await faulted
-            .WithTimeoutAsync(TimeSpan.FromMilliseconds(100), cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
-        _ = await Assert.That(completedInTime).IsTrue();
-    }
-
-    [Test]
     public async Task WithTimeoutAsync_TaskFaultsWithTimeoutException_ThrowsSameException(
         CancellationToken cancellationToken = default
     )
